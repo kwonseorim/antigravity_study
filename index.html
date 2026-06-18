@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ShareSpot - 캠퍼스 물품 자율 순환 대여 플랫폼</title>
+  <meta name="description" content="QR 코드로 대학 캠퍼스 내의 우산과 보조배터리를 실시간으로 빌리고 반납하는 자율 순환 플랫폼입니다.">
+  
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  
+  <!-- Leaflet Map CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  
+  <!-- Custom Styling -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- App Wrapper representing simulated mobile phone -->
+  <div id="app-container">
+    
+    <!-- ==================== PAGE 1: AUTHENTICATION ==================== -->
+    <div id="auth-page" class="page active">
+      <div class="auth-header">
+        <div class="auth-logo">ShareSpot</div>
+        <p style="color: var(--text-secondary); font-size: 14px;">캠퍼스 자율 순환 대여 플랫폼</p>
+      </div>
+
+      <!-- Login Form Panel -->
+      <div id="login-form-panel" class="auth-card glass-panel">
+        <h2 style="font-size: 20px; margin-bottom: 20px; text-align: center;">로그인</h2>
+        
+        <div class="input-group">
+          <label class="input-label" for="login-id">학번</label>
+          <input type="text" id="login-id" class="input-field" placeholder="학번 10자리를 입력하세요" maxlength="10">
+        </div>
+        
+        <div class="input-group">
+          <label class="input-label" for="login-pw">비밀번호</label>
+          <input type="password" id="login-pw" class="input-field" placeholder="비밀번호를 입력하세요">
+        </div>
+        
+        <button id="btn-login-submit" class="btn btn-primary">
+          <i class="fa-solid fa-arrow-right-to-bracket"></i> 로그인
+        </button>
+        
+        <div class="auth-toggle-text">
+          처음 사용하시나요? <span id="go-to-signup" class="auth-toggle-link">회원가입하기</span>
+        </div>
+      </div>
+
+      <!-- Signup Form Panel (Hidden by default) -->
+      <div id="signup-form-panel" class="auth-card glass-panel" style="display: none;">
+        <h2 style="font-size: 20px; margin-bottom: 20px; text-align: center;">회원가입</h2>
+        
+        <!-- Step 1: Check Student ID & Email -->
+        <div id="signup-step-1">
+          <div class="input-group">
+            <label class="input-label" for="signup-id">학번</label>
+            <input type="text" id="signup-id" class="input-field" placeholder="학번 10자리 입력" maxlength="10">
+          </div>
+          
+          <div class="input-group">
+            <label class="input-label" for="signup-email">학교 이메일</label>
+            <div style="display: flex; gap: 8px;">
+              <input type="email" id="signup-email" class="input-field" placeholder="이메일 (@*.ac.kr)">
+              <button id="btn-send-code" class="btn btn-secondary" style="width: auto; white-space: nowrap; padding: 0 12px; font-size: 13px;">인증 발송</button>
+            </div>
+          </div>
+
+          <div class="input-group" id="code-input-group" style="display: none;">
+            <label class="input-label" for="signup-code">이메일 인증 번호</label>
+            <div style="display: flex; gap: 8px;">
+              <input type="text" id="signup-code" class="input-field" placeholder="6자리 숫자 입력" maxlength="6">
+              <button id="btn-verify-code" class="btn btn-secondary" style="width: auto; white-space: nowrap; padding: 0 12px; font-size: 13px;">인증 확인</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 2: Password and Terms (Hidden until email verified) -->
+        <div id="signup-step-2" style="display: none; margin-top: 10px;">
+          <div class="input-group">
+            <label class="input-label" for="signup-pw">비밀번호</label>
+            <input type="password" id="signup-pw" class="input-field" placeholder="새 비밀번호 입력">
+          </div>
+
+          <div class="terms-container">
+            <input type="checkbox" id="terms-agree">
+            <label for="terms-agree">
+              (필수) 대여 기간(24시간) 준수 및 지연 시 매너 온도 감점 정책에 동의합니다.
+            </label>
+          </div>
+
+          <button id="btn-signup-submit" class="btn btn-primary">
+            <i class="fa-solid fa-user-plus"></i> 가입 완료 및 프로필 생성
+          </button>
+        </div>
+
+        <div class="auth-toggle-text">
+          이미 계정이 있으신가요? <span id="go-to-login" class="auth-toggle-link">로그인하기</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== PAGE 2: CAMPUS MAP & SPOTS ==================== -->
+    <div id="map-page" class="page">
+      <div class="title-header">
+        <h1>ShareSpot 대여소</h1>
+        <p>실시간 거치대 위치 및 보유 재고 확인</p>
+      </div>
+
+      <!-- Leaflet Map Container -->
+      <div id="map"></div>
+
+      <!-- Campus Search -->
+      <div class="search-container">
+        <input type="text" id="spot-search" class="input-field search-input" placeholder="건물 이름 또는 대여소 검색...">
+      </div>
+
+      <!-- Spots List -->
+      <div class="section-title">
+        <i class="fa-solid fa-list"></i> 대여 거치대 목록
+      </div>
+      <div id="spots-list-container" class="spots-list">
+        <!-- Rendered dynamically by app.js -->
+      </div>
+    </div>
+
+    <!-- ==================== PAGE 3: MY PAGE ==================== -->
+    <div id="mypage-page" class="page">
+      <div class="title-header">
+        <h1>마이페이지</h1>
+        <p>내 대여 내역 및 매너 점수</p>
+      </div>
+
+      <!-- Profile & Manner Temp -->
+      <div class="profile-card glass-panel">
+        <div class="profile-id" id="mypage-user-id">2020123456</div>
+        <div class="profile-email" id="mypage-user-email">test@univ.ac.kr</div>
+        
+        <div class="manner-container">
+          <div class="manner-header">
+            <span>나의 매너 온도</span>
+            <span class="manner-temp-value" id="mypage-manner-temp">36.5°C</span>
+          </div>
+          <div class="manner-bar-bg">
+            <div class="manner-bar-fill" id="mypage-manner-bar"></div>
+          </div>
+          <p style="font-size: 11px; color: var(--text-secondary); text-align: left; margin-top: 8px; line-height: 1.4;">
+            ※ 매너 온도가 30°C 미만으로 하락 시 대여 서비스 이용이 7일간 정지(동결)됩니다.
+          </p>
+        </div>
+      </div>
+
+      <!-- Active Rentals -->
+      <div class="section-title">
+        <i class="fa-solid fa-clock-rotate-left"></i> 현재 대여 중인 물품
+      </div>
+      <div id="active-rentals-container">
+        <!-- Rendered dynamically or shows empty state -->
+      </div>
+
+      <!-- Rental History -->
+      <div class="section-title" style="margin-top: 24px;">
+        <i class="fa-solid fa-receipt"></i> 대여 및 반납 기록
+      </div>
+      <div id="history-container" class="history-list">
+        <!-- Rendered dynamically -->
+      </div>
+      
+      <!-- Logout Button -->
+      <button id="btn-logout" class="btn btn-secondary" style="margin-top: 32px;">
+        <i class="fa-solid fa-right-from-bracket"></i> 로그아웃
+      </button>
+    </div>
+
+    <!-- ==================== BOTTOM NAV BAR ==================== -->
+    <nav class="bottom-nav" id="app-nav" style="display: none;">
+      <div class="nav-item active" id="nav-map">
+        <i class="fa-solid fa-map-location-dot"></i>
+        <span>대여소 지도</span>
+      </div>
+      <div class="nav-item" id="nav-qr-btn">
+        <i class="fa-solid fa-qrcode" style="font-size: 24px; color: var(--primary);"></i>
+        <span style="font-weight: bold; color: var(--primary);">대여 / 반납</span>
+      </div>
+      <div class="nav-item" id="nav-mypage">
+        <i class="fa-solid fa-user"></i>
+        <span>마이페이지</span>
+      </div>
+    </nav>
+
+    <!-- ==================== SPOT DETAILS PANEL ==================== -->
+    <div id="spot-details-panel" class="spot-details-panel glass-panel">
+      <button class="close-panel-btn" id="btn-close-spot-details">&times;</button>
+      <div class="detail-spot-name" id="detail-spot-name">학생회관 1층 로비</div>
+      <div class="detail-spot-hours" id="detail-spot-hours">
+        <i class="fa-regular fa-clock"></i> 09:00 ~ 22:00 운영
+      </div>
+      
+      <div class="detail-inventory-list" id="detail-inventory-list">
+        <!-- Renders inventory details -->
+      </div>
+      
+      <button class="btn btn-primary" id="btn-spot-rent">
+        <i class="fa-solid fa-qrcode"></i> 여기서 대여하기
+      </button>
+    </div>
+
+  </div> <!-- End App Wrapper -->
+
+  <!-- ==================== SCAN/RENT MODAL ==================== -->
+  <div id="scan-modal" class="modal-overlay">
+    <div class="modal-content glass-panel">
+      <div class="modal-icon"><i class="fa-solid fa-camera"></i></div>
+      <div class="modal-title" id="scan-modal-title">거치대 QR 스캔</div>
+      <div class="modal-desc">거치대 QR코드를 상자 중앙에 맞춰주세요.</div>
+      
+      <!-- Simulated camera viewport -->
+      <div class="scanner-viewport">
+        <div class="scanner-viewfinder">
+          <div class="scanner-laser"></div>
+        </div>
+      </div>
+      
+      <div class="input-group" style="margin-top: 10px;">
+        <label class="input-label" for="manual-qr-input">인식 불량 시 일련번호 수동 입력</label>
+        <input type="text" id="manual-qr-input" class="input-field" placeholder="예: EQ-UMB-01 또는 SPOT-01">
+      </div>
+      
+      <div style="display: flex; width: 100%; gap: 10px;">
+        <button class="btn btn-secondary" id="btn-close-scan">취소</button>
+        <button class="btn btn-primary" id="btn-manual-submit">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATION ==================== -->
+  <div id="toast" class="toast">
+    <i class="fa-solid" id="toast-icon"></i>
+    <span id="toast-message">메시지</span>
+  </div>
+
+  <!-- ==================== INTERACTIVE MOCK EMAIL CONSOLE ==================== -->
+  <!-- This floating tool simulates the university mail server, allowing testers to receive SMTP notifications in real-time -->
+  <button class="email-console-toggle" id="email-console-btn" title="모의 학교 이메일 수신함">
+    <i class="fa-solid fa-envelope"></i>
+  </button>
+  
+  <div class="email-console glass-panel" id="email-console">
+    <!-- Scheduler controller -->
+    <div class="scheduler-bar">
+      <span>⏰ 스케줄러 시뮬레이터</span>
+      <button class="btn-scheduler" id="btn-trigger-scheduler">스케줄 돌리기</button>
+    </div>
+    
+    <div class="email-console-header">
+      <h3><i class="fa-solid fa-server" style="color: var(--primary);"></i> 학교 웹메일 수신 기록 (@univ.ac.kr)</h3>
+      <button class="close-panel-btn" id="btn-close-email" style="position: static; width:24px; height:24px;">&times;</button>
+    </div>
+    
+    <div class="email-logs-list" id="email-logs-list">
+      <!-- Renders outgoing mail records -->
+      <div class="empty-logs">
+        <i class="fa-regular fa-envelope-open" style="font-size: 24px;"></i>
+        전송된 이메일 알림이 없습니다.
+      </div>
+    </div>
+  </div>
+
+  <!-- Leaflet Map JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  
+  <!-- Client Database Mock -->
+  <script src="database.js"></script>
+  
+  <!-- Frontend Controller -->
+  <script src="app.js"></script>
+</body>
+</html>
